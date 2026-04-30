@@ -1,0 +1,85 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: sender-service
+  namespace: file-transfer
+  labels:
+    app: sender-service
+spec:
+  selector:
+    app: sender-service
+  ports:
+    - protocol: TCP
+      port: 8080
+      targetPort: 8080
+      name: http
+  type: ClusterIP
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: receiver-service
+  namespace: file-transfer
+  labels:
+    app: receiver-service
+spec:
+  selector:
+    app: receiver-service
+  ports:
+    - protocol: TCP
+      port: 8081
+      targetPort: 8081
+      name: http
+  type: ClusterIP
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: file-transfer-ingress
+  namespace: file-transfer
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-body-size: "10g"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "300"
+    nginx.ingress.kubernetes.io/proxy-connect-timeout: "60"
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+spec:
+  ingressClassName: nginx
+  tls:
+    - hosts:
+        - sender.filetransfer.internal
+        - receiver.filetransfer.internal
+      secretName: filetransfer-tls
+  rules:
+    - host: sender.filetransfer.internal
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: sender-service
+                port:
+                  number: 8080
+    - host: receiver.filetransfer.internal
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: receiver-service
+                port:
+                  number: 8081
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: file-storage-pvc
+  namespace: file-transfer
+spec:
+  accessModes:
+    - ReadWriteMany
+  resources:
+    requests:
+      storage: 100Gi
+  storageClassName: standard

@@ -1,0 +1,51 @@
+server:
+  port: 8081
+
+spring:
+  application:
+    name: receiver-service
+  datasource:
+    url: jdbc:postgresql://postgres:5432/filetransfer
+    username: ${DB_USERNAME:filetransfer}
+    password: ${DB_PASSWORD:changeme}
+    hikari:
+      maximum-pool-size: 20
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.PostgreSQLDialect
+  data:
+    redis:
+      host: ${REDIS_HOST:redis}
+      port: ${REDIS_PORT:6379}
+
+security:
+  jwt:
+    secret: ${JWT_SECRET:super-secret-key-minimum-512-bits-long-do-not-use-in-production-please}
+    expiry-seconds: 3600
+    issuer: enterprise-file-transfer
+  rate-limit:
+    requests-per-second: 100
+    capacity: 200
+
+receiver:
+  temp-dir: ${TEMP_DIR:/tmp/file-transfer/chunks}
+  storage-dir: ${STORAGE_DIR:/tmp/file-transfer/storage}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus,metrics
+  metrics:
+    export:
+      prometheus:
+        enabled: true
+
+logging:
+  pattern:
+    console: "%d{yyyy-MM-dd HH:mm:ss} [%thread] [%X{traceId}] %-5level %logger{36} - %msg%n"
+  level:
+    com.filetransfer: INFO

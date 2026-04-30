@@ -1,0 +1,181 @@
+version: '3.9'
+
+networks:
+  transfer-net:
+    driver: bridge
+
+volumes:
+  postgres-data:
+  redis-data:
+  prometheus-data:
+  grafana-data:
+  file-storage:
+
+services:
+  # ─────────────── Infrastructure ───────────────
+  postgres:
+    image: postgres:16-alpine
+    container_name: postgres
+    environment:
+      POSTGRES_DB: filetransfer
+      POSTGRES_USER: filetransfer
+      POSTGRES_PASSWORD: changeme
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./db/init.sql:/docker-entrypoint-initdb.d/init.sql
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U filetransfer"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - transfer-net
+
+  redis:
+    image: redis:7-alpine
+    container_name: redis
+    command: redis-server --requirepass changeme --save 60 1
+    volumes:
+      - redis-data:/data
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - transfer-net
+
+  # ─────────────── Application Services ───────────────
+  sender-service:
+    build:
+      context: .
+      dockerfile: docker/sender/Dockerfile
+    container_name: sender-service
+    ports:
+      - "8080:8080"
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      DB_USERNAME: filetransfer
+      DB_PASSWORD: changeme
+      REDIS_HOST: redis
+      REDIS_PASSWORD: changeme
+      RECEIVER_BASE_URL: http://receiver-service:8081
+      JWT_SECRET: super-secret-key-minimum-512-bits-long-replace-in-production
+      SECURITY_STATIC_API_KEYS: ${SECURITY_STATIC_API_KEYS:frontend-dev-key|frontend-ui|ROLE_SENDER}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8080/actuator/health"]
+      interval: 30s
+      timeout: 10s
+      start_period: 90s
+      retries: 3
+    networks:
+      - transfer-net
+    restart: unless-stopped
+
+  receiver-service:
+    build:
+      context: .
+      dockerfile: docker/receiver/Dockerfile
+    container_name: receiver-service
+    ports:
+      - "8081:8081"
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      DB_USERNAME: filetransfer
+      DB_PASSWORD: changeme
+      REDIS_HOST: redis
+      REDIS_PASSWORD: changeme
+      JWT_SECRET: super-secret-key-minimum-512-bits-long-replace-in-production
+      TEMP_DIR: /tmp/file-transfer/chunks
+      STORAGE_DIR: /storage
+    volumes:
+      - file-storage:/storage
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8081/actuator/health"]
+      interval: 30s
+      timeout: 10s
+      start_period: 90s
+      retries: 3
+    networks:
+      - transfer-net
+    restart: unless-stopped
+
+  ai-engine:
+    build:
+      context: .
+      dockerfile: docker/ai-engine/Dockerfile
+    container_name: ai-engine
+    ports:
+      - "8082:8082"
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      DB_USERNAME: filetransfer
+      DB_PASSWORD: changeme
+      REDIS_HOST: redis
+      REDIS_PASSWORD: changeme
+      JWT_SECRET: super-secret-key-minimum-512-bits-long-replace-in-production
+      RECEIVER_BASE_URL: http://receiver-service:8081
+      # Optional: JWT token with ROLE_AI_SERVICE to call receiver download endpoint
+      RECEIVER_SERVICE_TOKEN: ${RECEIVER_SERVICE_TOKEN:-}
+      SENDER_BASE_URL: http://sender-service:8080
+      AI_CLIENT_ID: ai-engine
+      AI_CLIENT_SECRET: ai-secret-change-me
+    depends_on:
+      redis:
+        condition: service_healthy
+    networks:
+      - transfer-net
+    restart: unless-stopped
+
+  # ─────────────── Observability ───────────────
+  prometheus:
+    image: prom/prometheus:v2.49.0
+    container_name: prometheus
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml
+      - prometheus-data:/prometheus
+    ports:
+      - "9090:9090"
+    networks:
+      - transfer-net
+    restart: unless-stopped
+
+  grafana:
+    image: grafana/grafana:10.3.0
+    container_name: grafana
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: admin
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./monitoring/grafana/dashboards:/etc/grafana/provisioning/dashboards
+      - ./monitoring/grafana/datasources:/etc/grafana/provisioning/datasources
+    ports:
+      - "3000:3000"
+    depends_on:
+      - prometheus
+    networks:
+      - transfer-net
+    restart: unless-stopped
+
+  zipkin:
+    image: openzipkin/zipkin:3
+    container_name: zipkin
+    ports:
+      - "9411:9411"
+    networks:
+      - transfer-net
+    restart: unless-stopped

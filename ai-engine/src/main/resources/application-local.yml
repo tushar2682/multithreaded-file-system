@@ -1,0 +1,30 @@
+spring:
+  datasource:
+    url: jdbc:h2:mem:filetransfer-ai;DB_CLOSE_DELAY=-1
+    username: sa
+    password: 
+    driver-class-name: org.h2.Driver
+  jpa:
+    hibernate:
+      ddl-auto: update
+    show-sql: true
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.H2Dialect
+  data:
+    redis:
+      host: localhost
+      port: 6379
+
+server:
+  port: 8082
+
+# Overrides for local run
+receiver:
+  base-url: http://localhost:8081
+sender:
+  base-url: http://localhost:8080
+
+logging:
+  level:
+    com.filetransfer: DEBUG

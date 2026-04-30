@@ -1,0 +1,52 @@
+{
+  "apiName": "Enterprise Multithreaded File Transfer System",
+  "version": "v1",
+  "basePath": "/api/v1/transfer",
+  "endpoints": [
+    {
+      "path": "/ping",
+      "method": "GET",
+      "description": "Health check endpoint for connectivity verification.",
+      "auth": "Public"
+    },
+    {
+      "path": "/initiate",
+      "method": "POST",
+      "consumes": "multipart/form-data",
+      "description": "Initiate a new parallel chunked file transfer.",
+      "roles": ["ROLE_SENDER", "ROLE_ADMIN"],
+      "parameters": [
+        {
+          "name": "file",
+          "type": "MultipartFile",
+          "required": true
+        }
+      ]
+    },
+    {
+      "path": "/{jobId}/status",
+      "method": "GET",
+      "produces": "text/event-stream",
+      "description": "SSE stream for real-time transfer progress updates.",
+      "roles": ["ROLE_SENDER", "ROLE_ADMIN"]
+    },
+    {
+      "path": "/{jobId}",
+      "method": "GET",
+      "description": "Query the current state and metadata of a specific transfer job.",
+      "roles": ["ROLE_SENDER", "ROLE_ADMIN"]
+    },
+    {
+      "path": "/{jobId}/cancel",
+      "method": "POST",
+      "description": "Cancel an active, in-flight transfer job.",
+      "roles": ["ROLE_SENDER", "ROLE_ADMIN"]
+    }
+  ],
+  "architecture": {
+    "senderPort": 8080,
+    "receiverPort": 8081,
+    "aiEnginePort": 8082,
+    "techStack": ["Java 21", "Spring Boot 3.2", "Redis", "PostgreSQL", "Prometheus", "Grafana"]
+  }
+}

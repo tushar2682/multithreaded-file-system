@@ -1,0 +1,60 @@
+server:
+  port: 8082
+
+spring:
+  application:
+    name: ai-engine
+  datasource:
+    url: jdbc:postgresql://postgres:5432/filetransfer
+    username: ${DB_USERNAME:filetransfer}
+    password: ${DB_PASSWORD:changeme}
+    hikari:
+      maximum-pool-size: 10
+      minimum-idle: 2
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.PostgreSQLDialect
+  data:
+    redis:
+      host: ${REDIS_HOST:redis}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+
+ai:
+  queue:
+    key: ${AI_QUEUE_KEY:ai:job-queue}
+    max-drain-per-tick: ${AI_QUEUE_MAX_DRAIN:25}
+  receiver-base-url: ${RECEIVER_BASE_URL:http://receiver-service:8081}
+  receiver-auth-token: ${RECEIVER_SERVICE_TOKEN:}
+  auth:
+    sender-base-url: ${SENDER_BASE_URL:http://sender-service:8080}
+    client-id: ${AI_CLIENT_ID:ai-engine}
+    client-secret: ${AI_CLIENT_SECRET:ai-secret-change-me}
+  worker:
+    threads: ${AI_WORKER_THREADS:4}
+
+security:
+  jwt:
+    secret: ${JWT_SECRET:super-secret-key-minimum-512-bits-long-do-not-use-in-production-please}
+    expiry-seconds: 3600
+    issuer: enterprise-file-transfer
+  rate-limit:
+    requests-per-second: 30
+    capacity: 60
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus,metrics
+  metrics:
+    export:
+      prometheus:
+        enabled: true
+
+logging:
+  level:
+    com.filetransfer: INFO
